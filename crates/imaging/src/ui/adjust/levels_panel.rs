@@ -87,7 +87,7 @@ impl Outcome for LevelsPanelOutput {
 ///    a [`stale`](Self::stale) histogram shows the stale mark.
 ///
 /// - **Auto** sets the shown channel to [`Levels::auto`] of its histogram as one `Set`; without a
-///   histogram it is disabled.
+///   histogram with samples it is disabled.
 /// - **Edits**: the editor's events pass through for the shown channel, mapped onto the per-channel
 ///   values.
 /// - **Keyboard**: Tab visits the pickers, the Channel select, Auto, then the editor.
@@ -207,6 +207,7 @@ impl<'a> LevelsPanel<'a> {
             let channel = commanded.min(channels.len().saturating_sub(1));
             let value = all.get(channel).copied().unwrap_or_else(|| Levels::identity(0.0..=255.0));
             let counts = histograms.get(channel);
+            let auto_counts = counts.filter(|bins| bins.iter().any(|&count| count != 0));
             let color = channels.as_slice().get(channel).map_or(ChannelColor::Neutral, |c| c.color());
             let data = counts.map(|counts| HistogramData::tone(counts, color));
             let name = channels.as_slice().get(channel).map(|c| c.label(&words)).unwrap_or(craft_ui::runtime::env::Label::Empty);
@@ -222,7 +223,7 @@ impl<'a> LevelsPanel<'a> {
                         picked = at;
                     }
                 }
-                auto = clicked(&Button::new(words.auto.clone()).enabled(counts.is_some()).show(ui));
+                auto = clicked(&Button::new(words.auto.clone()).enabled(auto_counts.is_some()).show(ui));
             });
 
             let mut editor = LevelsEditor::new(name, Bind::given(value)).channel(color).stale(stale);
@@ -239,7 +240,7 @@ impl<'a> LevelsPanel<'a> {
                 next
             };
             let mut events = shown_edit.edit.events.map(mapped);
-            if let (true, Some(counts)) = (auto, counts) {
+            if let (true, Some(counts)) = (auto, auto_counts) {
                 events = EditEvent::set(Mixed::Same(all.clone()), mapped(value.auto(counts)), Arc::from("Auto"), None).into();
             }
             for event in &events {

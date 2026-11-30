@@ -4,10 +4,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use craft_imaging::ui::adjust::{CurvesPanel, Levels, LevelsEditor, ToneChannels, ToneCurves, ToneSpace};
+use craft_imaging::ui::adjust::{CurvesPanel, Levels, LevelsEditor, LevelsPanel, ToneChannels, ToneCurves, ToneSpace};
 use craft_imaging::ui::curve::Curve;
 use craft_theme::Srgba;
-use craft_ui::contract::{Bind, Show as _};
+use craft_ui::contract::{Bind, Role, Show as _};
+use craft_ui::testing::access::name;
 use craft_ui::testing::{Fixture, trial};
 use egui::Vec2;
 
@@ -36,6 +37,22 @@ fn auto_follows_the_clip_rule_at_both_ends() {
     counts[128] = 20000 - 42;
     let auto = start.auto(&counts);
     assert_eq!((auto.in_black, auto.in_white), (1.0, 253.0));
+}
+
+#[trial]
+fn auto_leaves_the_levels_unchanged_when_the_histogram_has_no_samples() {
+    let initial = vec![Levels::new(3.0, 0.5, 100.0, 7.0, 9.0)];
+    let levels = Rc::new(RefCell::new(initial.clone()));
+    let held = Rc::clone(&levels);
+    let histograms = [[0; 256]];
+    let mut fixture = Fixture::new(move |ui| {
+        let _ = LevelsPanel::new("Levels", Bind::bound(&mut *held.borrow_mut()), rgb()).histograms(&histograms).show(ui);
+    });
+    fixture.room(Vec2::new(800.0, 600.0)).settle();
+    let auto = fixture.by_role(Role::BUTTON).into_iter().find(|item| name(fixture.tree(), item.node) == Some("Auto")).expect("Auto button");
+    fixture.click(&auto);
+    fixture.idle(1);
+    assert_eq!(*levels.borrow(), initial);
 }
 
 /// The output at the sampled input is the curve's as drawn: each run between corner points is sampled on its own.
